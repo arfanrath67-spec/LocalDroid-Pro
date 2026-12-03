@@ -13,3 +13,10 @@ This first milestone is a local Wi-Fi file-transfer prototype. It does **not** y
 5. Extract the ZIP and install `app-debug.apk` on an Android phone.
 
 The workflow compiles the Android project in GitHub's cloud runner. A successful build is not proof of compatibility with every phone; test on the intended devices.
+
+## Security status (current prototype)
+
+- Pairing code expires after 5 minutes and is accepted for one upload only; start the receiver again for another transfer.
+- Failed pairing attempts are rate-limited per peer address; upload size is capped at 100 MB and incomplete temporary files are removed.
+- The receiver still uses plain HTTP on the local network. Pairing codes and file contents are not encrypted in transit. Do not use this prototype for confidential or sensitive files, and use only on a trusted private Wi-Fi/hotspot network.
+- This is not a security-certified product. TLS with authenticated peer identity, secure key lifecycle, replay protection, and independent penetration testing remain necessary before claiming high security.
