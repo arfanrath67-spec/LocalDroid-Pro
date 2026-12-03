@@ -22,10 +22,16 @@ import java.net.Socket
 import java.net.URL
 import java.net.URLDecoder
 import java.security.SecureRandom
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
-    private val io = Executors.newCachedThreadPool()
+    private val io = ThreadPoolExecutor(2, 4, 60L, TimeUnit.SECONDS, ArrayBlockingQueue(16), ThreadPoolExecutor.CallerRunsPolicy())
+    private val failedPins = mutableMapOf<String, Pair<Long, Int>>()
+    private var pinCreatedAt = 0L
+    private val pinLifetimeMs = 5 * 60 * 1000L
+    private val maxUploadBytes = 100L * 1024 * 1024
     private var server: ServerSocket? = null
     private var pin = ""
     private lateinit var status: TextView
@@ -113,6 +119,8 @@ class MainActivity : Activity() {
                 val socketServer = ServerSocket(8765)
                 server = socketServer
                 pin = (100000 + SecureRandom().nextInt(900000)).toString()
+                pinCreatedAt = System.currentTimeMillis()
+                synchronized(failedPins) { failedPins.clear() }
                 val port = socketServer.localPort
                 val ips = localIpv4Addresses()
                 runOnUiThread {
@@ -123,7 +131,7 @@ class MainActivity : Activity() {
                 log("Penerima aktif. Berikan IP dan kode pairing kepada perangkat pengirim.")
                 while (!socketServer.isClosed) {
                     val client = socketServer.accept()
-                    io.execute { handleClient(client, pin, port) }
+                    io.execute { handleClient(client, pin, pinCreatedAt, port) }
                 }
             } catch (e: Exception) {
                 if (server != null) log("Penerima berhenti: ${e.message}")
@@ -131,7 +139,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun handleClient(socket: Socket, expectedPin: String, port: Int) {
+    private fun handleClient(socket: Socket, expectedPin: String, createdAt: Long, port: Int) {
         socket.use { s ->
             try {
                 s.soTimeout = 30000
@@ -152,21 +160,40 @@ class MainActivity : Activity() {
                     val i = it.indexOf(':')
                     if (i > 0) it.substring(0, i).trim().lowercase() to it.substring(i + 1).trim() else null
                 }.toMap()
-                if (request.startsWith("GET /health")) {
+                if (request == "GET /health HTTP/1.1" || request == "GET /health HTTP/1.0") {
                     respond(s, 200, "LocalDroid receiver ready")
                     return
                 }
-                if (!request.startsWith("POST /upload")) {
+                if (!(request.startsWith("POST /upload?name=") && (request.endsWith(" HTTP/1.1") || request.endsWith(" HTTP/1.0")))) {
                     respond(s, 404, "Not found")
                     return
                 }
-                if (headers["x-localdroid-pin"] != expectedPin) {
-                    respond(s, 403, "Pairing code invalid")
-                    log("Percobaan koneksi ditolak: kode pairing salah.")
+                val peer = s.inetAddress.hostAddress ?: "unknown"
+                val now = System.currentTimeMillis()
+                val attempts = synchronized(failedPins) {
+                    val old = failedPins[peer]
+                    if (old == null || now - old.first > 60_000L) 0 else old.second
+                }
+                if (attempts >= 5) {
+                    respond(s, 429, "Too many pairing attempts; wait 60 seconds")
                     return
                 }
+                if (now - createdAt > pinLifetimeMs || expectedPin != pin) {
+                    respond(s, 403, "Pairing code expired; restart receiver")
+                    return
+                }
+                if (headers["x-localdroid-pin"] != expectedPin) {
+                    synchronized(failedPins) {
+                        val old = failedPins[peer]
+                        failedPins[peer] = if (old == null || now - old.first > 60_000L) now to 1 else old.first to (old.second + 1)
+                    }
+                    respond(s, 403, "Pairing code invalid")
+                    log("Percobaan koneksi ditolak dari $peer: kode pairing salah.")
+                    return
+                }
+                synchronized(failedPins) { failedPins.remove(peer) }
                 val length = headers["content-length"]?.toLongOrNull() ?: 0L
-                if (length <= 0 || length > 100L * 1024 * 1024) {
+                if (length <= 0 || length > maxUploadBytes) {
                     respond(s, 413, "File size must be between 1 byte and 100 MB")
                     return
                 }
@@ -176,7 +203,9 @@ class MainActivity : Activity() {
                     .ifBlank { "received_file" }
                 val folder = File(getExternalFilesDir(null), "Received").apply { mkdirs() }
                 val target = File(folder, "${System.currentTimeMillis()}_$safeName")
-                BufferedOutputStream(target.outputStream()).use { out ->
+                val temp = File(folder, ".${target.name}.part")
+                try {
+                BufferedOutputStream(temp.outputStream()).use { out ->
                     val buffer = ByteArray(8192)
                     var remaining = length
                     while (remaining > 0) {
@@ -186,8 +215,12 @@ class MainActivity : Activity() {
                         remaining -= count
                     }
                 }
+                if (!temp.renameTo(target)) throw IllegalStateException("Tidak dapat menyimpan file hasil transfer")
                 respond(s, 200, "Saved")
                 log("File diterima: ${target.name} (${length} byte). Folder aplikasi/Received.")
+                } finally {
+                    if (temp.exists()) temp.delete()
+                }
             } catch (e: Exception) {
                 log("Transfer gagal: ${e.message}")
                 try { respond(s, 500, "Transfer failed") } catch (_: Exception) {}
@@ -197,7 +230,7 @@ class MainActivity : Activity() {
 
     private fun respond(socket: Socket, code: Int, message: String) {
         val body = message.toByteArray(Charsets.UTF_8)
-        val reason = if (code == 200) "OK" else if (code == 403) "Forbidden" else if (code == 404) "Not Found" else "Error"
+        val reason = when (code) { 200 -> "OK"; 403 -> "Forbidden"; 404 -> "Not Found"; 413 -> "Payload Too Large"; 429 -> "Too Many Requests"; else -> "Error" }
         val header = "HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
         val out = socket.getOutputStream()
         out.write(header.toByteArray(Charsets.ISO_8859_1))
@@ -260,7 +293,7 @@ class MainActivity : Activity() {
                     setRequestProperty("Content-Type", "application/octet-stream")
                 }
                 val size = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-                if (size <= 0) throw IllegalStateException("Ukuran file tidak diketahui atau kosong")
+                if (size <= 0 || size > maxUploadBytes) throw IllegalStateException("Ukuran file harus 1 byte sampai 100 MB")
                 conn.setFixedLengthStreamingMode(size)
                 contentResolver.openInputStream(uri).use { input ->
                     conn.outputStream.use { output ->
