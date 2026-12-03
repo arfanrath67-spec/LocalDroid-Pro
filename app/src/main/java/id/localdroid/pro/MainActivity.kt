@@ -80,7 +80,7 @@ class MainActivity : Activity() {
         root.addView(heading("2. Kirim file"))
         ipInput = EditText(this).apply {
             hint = "IP penerima, contoh 192.168.1.10"
-            singleLine = true
+            isSingleLine = true
             setText("")
         }
         root.addView(ipInput, ViewGroup.LayoutParams(-1, -2))
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
         }
         io.execute {
             try {
-                val socketServer = ServerSocket(0)
+                val socketServer = ServerSocket(8765)
                 server = socketServer
                 pin = (100000 + SecureRandom().nextInt(900000)).toString()
                 val port = socketServer.localPort
