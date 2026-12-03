@@ -375,6 +375,9 @@ class MainActivity : Activity() {
     private fun stopReceiver() {
         try { server?.close() } catch (_: Exception) {}
         server = null
+        pin = ""
+        pinCreatedAt = 0L
+        synchronized(failedPins) { failedPins.clear() }
         runOnUiThread {
             status.text = "Status: penerima tidak aktif"
             pinView.text = "Kode pairing: —"
