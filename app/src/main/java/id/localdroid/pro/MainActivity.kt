@@ -155,13 +155,32 @@ class MainActivity : Activity() {
                     headerBytes.add(b.toByte())
                     matched = if (b == delimiter[matched].toInt()) matched + 1 else if (b == 13) 1 else 0
                 }
+                if (matched != 4) {
+                    respond(s, 400, "Invalid or oversized request headers")
+                    return
+                }
                 val headerText = headerBytes.toByteArray().toString(Charsets.ISO_8859_1)
                 val lines = headerText.split("\r\n")
                 val request = lines.firstOrNull().orEmpty()
-                val headers = lines.drop(1).mapNotNull {
+                val parsedHeaders = lines.drop(1).mapNotNull {
                     val i = it.indexOf(':')
                     if (i > 0) it.substring(0, i).trim().lowercase() to it.substring(i + 1).trim() else null
-                }.toMap()
+                }
+                if (parsedHeaders.size != lines.drop(1).count { it.isNotBlank() } ||
+                    parsedHeaders.map { it.first }.toSet().size != parsedHeaders.size) {
+                    respond(s, 400, "Malformed or duplicate headers")
+                    return
+                }
+                val headers = parsedHeaders.toMap()
+                if (headers.containsKey("transfer-encoding")) {
+                    respond(s, 400, "Transfer-Encoding is not supported")
+                    return
+                }
+                val peerAddress = s.inetAddress
+                if (!isPeerOnLocalSubnet(peerAddress)) {
+                    respond(s, 403, "Peer is not on the local private subnet")
+                    return
+                }
                 if (request == "GET /health HTTP/1.1" || request == "GET /health HTTP/1.0") {
                     respond(s, 200, "LocalDroid receiver ready")
                     return
@@ -203,8 +222,9 @@ class MainActivity : Activity() {
                     }
                     pinUsed = true
                 }
-                val length = headers["content-length"]?.toLongOrNull() ?: 0L
-                if (length <= 0 || length > maxUploadBytes) {
+                val rawLength = headers["content-length"]
+                val length = rawLength?.toLongOrNull() ?: 0L
+                if (rawLength == null || length <= 0 || length > maxUploadBytes) {
                     respond(s, 413, "File size must be between 1 byte and 100 MB")
                     return
                 }
@@ -374,6 +394,32 @@ class MainActivity : Activity() {
     }
 
     private fun receiverPortProbe(host: String): Int = 8765
+
+    private fun isPeerOnLocalSubnet(peer: java.net.InetAddress): Boolean {
+        val peer4 = peer as? java.net.Inet4Address ?: return false
+        if (!peer4.isSiteLocalAddress && !peer4.isLinkLocalAddress) return false
+        val peerBytes = peer4.address
+        return try {
+            NetworkInterface.getNetworkInterfaces().toList().any { network ->
+                network.interfaceAddresses.any { iface ->
+                    val local = iface.address as? java.net.Inet4Address
+                    val prefix = iface.networkPrefixLength.toInt()
+                    if (local == null || prefix !in 1..32 ||
+                        local.isLoopbackAddress || (!local.isSiteLocalAddress && !local.isLinkLocalAddress)) {
+                        false
+                    } else {
+                        val localBytes = local.address
+                        val fullBytes = prefix / 8
+                        val remainingBits = prefix % 8
+                        (0 until fullBytes).all { localBytes[it] == peerBytes[it] } &&
+                            (remainingBits == 0 ||
+                                ((localBytes[fullBytes].toInt() and 0xff) shr (8 - remainingBits)) ==
+                                ((peerBytes[fullBytes].toInt() and 0xff) shr (8 - remainingBits)))
+                    }
+                }
+            }
+        } catch (_: Exception) { false }
+    }
 
     private fun localIpv4Addresses(): List<String> {
         return try {
