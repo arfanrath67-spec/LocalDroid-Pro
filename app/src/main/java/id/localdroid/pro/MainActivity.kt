@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private val maxUploadBytes = 100L * 1024 * 1024
     private var server: ServerSocket? = null
     private var pin = ""
+    private var pinUsed = false
     private lateinit var status: TextView
     private lateinit var pinView: TextView
     private lateinit var addressView: TextView
@@ -120,6 +121,7 @@ class MainActivity : Activity() {
                 server = socketServer
                 pin = (100000 + SecureRandom().nextInt(900000)).toString()
                 pinCreatedAt = System.currentTimeMillis()
+                pinUsed = false
                 synchronized(failedPins) { failedPins.clear() }
                 val port = socketServer.localPort
                 val ips = localIpv4Addresses()
@@ -178,11 +180,13 @@ class MainActivity : Activity() {
                     respond(s, 429, "Too many pairing attempts; wait 60 seconds")
                     return
                 }
-                if (now - createdAt > pinLifetimeMs || expectedPin != pin) {
-                    respond(s, 403, "Pairing code expired; restart receiver")
+                if (now - createdAt > pinLifetimeMs || expectedPin != pin || pinUsed) {
+                    respond(s, 403, "Pairing code expired or already used; restart receiver")
                     return
                 }
-                if (headers["x-localdroid-pin"] != expectedPin) {
+                val suppliedPin = headers["x-localdroid-pin"] ?: ""
+                val pinMatches = java.security.MessageDigest.isEqual(suppliedPin.toByteArray(Charsets.UTF_8), expectedPin.toByteArray(Charsets.UTF_8))
+                if (!pinMatches) {
                     synchronized(failedPins) {
                         val old = failedPins[peer]
                         failedPins[peer] = if (old == null || now - old.first > 60_000L) now to 1 else old.first to (old.second + 1)
@@ -192,6 +196,13 @@ class MainActivity : Activity() {
                     return
                 }
                 synchronized(failedPins) { failedPins.remove(peer) }
+                synchronized(this) {
+                    if (pinUsed || pin != expectedPin || System.currentTimeMillis() - pinCreatedAt > pinLifetimeMs) {
+                        respond(s, 403, "Pairing code already used or expired")
+                        return
+                    }
+                    pinUsed = true
+                }
                 val length = headers["content-length"]?.toLongOrNull() ?: 0L
                 if (length <= 0 || length > maxUploadBytes) {
                     respond(s, 413, "File size must be between 1 byte and 100 MB")
@@ -349,7 +360,7 @@ class MainActivity : Activity() {
                 setRequestProperty("X-LocalDroid-Pin", value); setRequestProperty("Content-Type", "application/octet-stream")
             }
             val size = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-            if (size <= 0) throw IllegalStateException("Ukuran file tidak diketahui atau kosong")
+            if (size <= 0 || size > maxUploadBytes) throw IllegalStateException("Ukuran file harus 1 byte sampai 100 MB")
             conn.setFixedLengthStreamingMode(size)
             contentResolver.openInputStream(uri).use { input ->
                 conn.outputStream.use { output ->
@@ -376,6 +387,7 @@ class MainActivity : Activity() {
         try { server?.close() } catch (_: Exception) {}
         server = null
         pin = ""
+        pinUsed = false
         pinCreatedAt = 0L
         synchronized(failedPins) { failedPins.clear() }
         runOnUiThread {
