@@ -1,0 +1,41 @@
+name: OPAQUE proof of concept
+
+on:
+  push:
+    branches: [ security/opaque-poc ]
+    paths:
+      - 'security-poc/**'
+      - '.github/workflows/opaque-poc.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'security-poc/**'
+      - '.github/workflows/opaque-poc.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  opaque-poc:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: security-poc
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust 1.85
+        run: |
+          rustup toolchain install 1.85.0 --profile minimal
+          rustup default 1.85.0
+          rustc --version
+
+      - name: Generate dependency lockfile
+        run: cargo generate-lockfile
+
+      - name: Run OPAQUE proof-of-concept tests
+        run: cargo test --locked --all-targets
