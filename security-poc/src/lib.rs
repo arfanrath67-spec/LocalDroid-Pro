@@ -20,14 +20,14 @@ impl CipherSuite for LocalDroidSuite {
 }
 
 /// Runs a complete in-memory registration and login exchange for test purposes.
-fn login_with_pin(pin: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
+fn login_with_pins(registration_pin: &[u8], login_pin: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
     let identity = b"localdroid-pairing-session";
     let mut server_rng = OsRng;
     let server_setup = ServerSetup::<LocalDroidSuite>::new(&mut server_rng);
 
     // Registration creates a temporary password file for this isolated test.
     let mut client_rng = OsRng;
-    let registration_start = ClientRegistration::<LocalDroidSuite>::start(&mut client_rng, pin)?;
+    let registration_start = ClientRegistration::<LocalDroidSuite>::start(&mut client_rng, registration_pin)?;
     let registration_response = ServerRegistration::<LocalDroidSuite>::start(
         &server_setup,
         registration_start.message,
@@ -35,14 +35,14 @@ fn login_with_pin(pin: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
     )?;
     let registration_finish = registration_start.state.finish(
         &mut client_rng,
-        pin,
+        registration_pin,
         registration_response.message,
         ClientRegistrationFinishParameters::default(),
     )?;
     let password_file = ServerRegistration::<LocalDroidSuite>::finish(registration_finish.message);
 
     // Login: the client and server independently derive the same session key.
-    let login_start = ClientLogin::<LocalDroidSuite>::start(&mut client_rng, pin)?;
+    let login_start = ClientLogin::<LocalDroidSuite>::start(&mut client_rng, login_pin)?;
     let server_login = ServerLogin::start(
         &mut server_rng,
         &server_setup,
@@ -53,7 +53,7 @@ fn login_with_pin(pin: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
     )?;
     let client_finish = match login_start.state.finish(
         &mut client_rng,
-        pin,
+        login_pin,
         server_login.message,
         ClientLoginFinishParameters::default(),
     ) {
@@ -74,11 +74,11 @@ mod tests {
 
     #[test]
     fn matching_pin_completes_mutual_key_exchange() {
-        assert!(login_with_pin(b"482951").expect("OPAQUE exchange should run"));
+        assert!(login_with_pins(b"482951", b"482951").expect("OPAQUE exchange should run"));
     }
 
     #[test]
     fn wrong_pin_does_not_complete_login() {
-        assert!(!login_with_pin(b"482951").expect("OPAQUE exchange should run"));
+        assert!(!login_with_pins(b"482951", b"123456").expect("OPAQUE exchange should run"));
     }
 }
