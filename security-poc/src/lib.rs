@@ -51,7 +51,7 @@ fn self_test() -> Result<bool, Box<dyn std::error::Error>> {
     Ok(client_finish.session_key == server_finish.session_key)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_id_localdroid_pro_security_OpaqueBridge_nativeOpaqueSelfTest(
     _env: JNIEnv,
     _class: JClass,
