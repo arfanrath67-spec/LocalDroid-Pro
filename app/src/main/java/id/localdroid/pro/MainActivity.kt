@@ -25,6 +25,7 @@ import java.security.SecureRandom
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import id.localdroid.pro.security.OpaqueBridge
 
 class MainActivity : Activity() {
     private val io = ThreadPoolExecutor(2, 4, 60L, TimeUnit.SECONDS, ArrayBlockingQueue(16), ThreadPoolExecutor.CallerRunsPolicy())
@@ -69,6 +70,26 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "Transfer file antar-HP melalui Wi-Fi atau hotspot yang sama."
             textSize = 15f
+            setTextColor(0xFF526078.toInt())
+        })
+        root.addView(heading("Keamanan kanal (uji native lokal)"))
+        root.addView(button("Uji library OPAQUE di APK") {
+            log("Menjalankan self-test OPAQUE native…")
+            io.execute {
+                OpaqueBridge.runSelfTest().fold(
+                    onSuccess = { passed ->
+                        if (passed) log("OPAQUE JNI: self-test berhasil. Ini hanya tes lokal, bukan pairing atau kanal jaringan.")
+                        else log("OPAQUE JNI: self-test gagal.")
+                    },
+                    onFailure = { error ->
+                        log("OPAQUE JNI tidak tersedia: ${error.message ?: error.javaClass.simpleName}")
+                    }
+                )
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Tes ini hanya memeriksa library native di APK. Belum melakukan pairing atau mengirim data ke HP lain."
+            textSize = 13f
             setTextColor(0xFF526078.toInt())
         })
         root.addView(heading("Kamera & layar (uji lokal)"))
