@@ -19,4 +19,5 @@ The workflow compiles the Android project in GitHub's cloud runner. A successful
 - Pairing code expires after 5 minutes and is accepted for one upload only; start the receiver again for another transfer.
 - Failed pairing attempts are rate-limited per peer address; upload size is capped at 100 MB and incomplete temporary files are removed.
 - The receiver still uses plain HTTP on the local network. Pairing codes and file contents are not encrypted in transit. Do not use this prototype for confidential or sensitive files, and use only on a trusted private Wi-Fi/hotspot network.
-- This is not a security-certified product. TLS with authenticated peer identity, secure key lifecycle, replay protection, and independent penetration testing remain necessary before claiming high security.
+- The planned end-to-end encrypted file-transfer upgrade, PAKE evaluation, protocol requirements, and test gates are documented in [the file-transfer security plan](docs/FILE_TRANSFER_SECURITY_PLAN.md). This is a plan, not an implemented security feature.
+- This is not a security-certified product. Authenticated peer identity, secure key lifecycle, replay protection, and independent security review remain necessary before claiming high security.
