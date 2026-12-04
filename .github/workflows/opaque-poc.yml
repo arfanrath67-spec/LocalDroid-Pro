@@ -6,6 +6,11 @@ on:
     paths:
       - 'security-poc/**'
       - '.github/workflows/opaque-poc.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'security-poc/**'
+      - '.github/workflows/opaque-poc.yml'
   workflow_dispatch:
 
 permissions:
