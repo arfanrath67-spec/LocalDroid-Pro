@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - feature/camera-screen-capture-foundation
+      - feature/screen-frame-pipeline
   workflow_dispatch:
 
 permissions:
