@@ -41,3 +41,33 @@ The project requires a reviewed, interoperable authenticated key-establishment p
 - RFC 9807, OPAQUE: https://www.rfc-editor.org/rfc/rfc9807
 - Android MediaProjection API: https://developer.android.com/reference/android/media/projection/MediaProjectionManager
 - Android foreground-service mediaProjection type: https://developer.android.com/reference/android/content/pm/ServiceInfo#FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+
+## Library evaluation update (2026-12-04)
+
+### OPAQUE candidate: `facebook/opaque-ke`
+
+- The upstream project describes itself as an implementation of RFC 9807 and is written in Rust. The published crate documentation currently lists stable 4.0.1 and prerelease 4.1.0-pre.2; the upstream README lists Rust 1.85+ (the newer prerelease metadata may require a newer toolchain).
+- The project reports an NCC Group audit from June 2021, sponsored by WhatsApp. The audit identified issues in v0.5.0 and fixes were incorporated into v1.2.0. This is useful provenance, but it is **not evidence that current releases or this Android integration have been audited**.
+- No first-party Java/Kotlin binding is documented. Android use would require a carefully maintained Rust/NDK integration (ABI builds, JNI boundary, secure memory handling, reproducible dependency pinning, and device-level tests). This is a feasibility candidate, not an approved dependency.
+- Do not select an unrelated fork or a prerelease merely because it has a newer version number. Before adoption, review upstream release provenance, exact source revision, enabled cipher suite, feature flags, dependency advisories, test vectors, and supported Android ABIs.
+
+References reviewed:
+- https://github.com/facebook/opaque-ke
+- https://docs.rs/crate/opaque-ke/latest
+- https://www.rfc-editor.org/rfc/rfc9807
+- https://developer.android.com/media/grow/media-projection
+- https://developer.android.com/about/versions/14/changes/fgs-types-required
+
+### Android implementation constraints
+
+- Camera capture must be initiated while the app is visibly in use with the runtime `CAMERA` permission granted. If a camera foreground service is later needed, declare its camera service type and permission and comply with Android's while-in-use restrictions.
+- Screen sharing must launch the system MediaProjection consent flow for every session. On Android 14+, use a `mediaProjection` foreground service with its required permission; start the service after consent and use the projection token only according to the one-session API lifecycle.
+- These platform permissions are separate from LocalDroid's in-app approval. Both are required; neither may be silently reused to authorize a later session.
+
+### Next engineering gate
+
+1. Build a minimal Rust/Android NDK proof of concept for the selected exact `opaque-ke` release, with pinned source and dependency versions.
+2. Run upstream RFC 9807 vectors plus two-device tests for correct PIN, wrong PIN, replay, peer/purpose mismatch, timeout, and downgrade attempts.
+3. Only after that gate passes, implement authenticated encrypted transport and the target-side approval UI. Then add camera and screen capture independently, each with its own stop/revocation tests.
+
+Until those gates pass, the existing HTTP file-transfer endpoint remains file-transfer-only and must not carry remote media.
