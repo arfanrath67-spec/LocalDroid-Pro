@@ -71,6 +71,14 @@ class MainActivity : Activity() {
             textSize = 15f
             setTextColor(0xFF526078.toInt())
         })
+        root.addView(heading("Kamera & layar (uji lokal)"))
+        root.addView(button("Uji pratinjau kamera") { startActivity(Intent(this, CameraPreviewActivity::class.java)) })
+        root.addView(button("Uji berbagi layar") { startActivity(Intent(this, ScreenCaptureActivity::class.java)) })
+        root.addView(TextView(this).apply {
+            text = "Uji ini belum mengirim video ke HP lain. Izin Android dan persetujuan pemilik perangkat selalu diperlukan."
+            textSize = 13f
+            setTextColor(0xFF526078.toInt())
+        })
         root.addView(heading("1. Terima file"))
         status = heading("Status: penerima belum aktif", 15f)
         root.addView(status)
