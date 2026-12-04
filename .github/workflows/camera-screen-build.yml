@@ -1,17 +1,21 @@
-name: Build camera and screen capture foundation
+name: Build camera, screen capture, and secure channel foundation
 
 on:
   push:
-    branches: [ feature/camera-screen-capture-foundation ]
+    branches:
+      - feature/camera-screen-capture-foundation
+      - feature/secure-media-channel-foundation
   pull_request:
-    branches: [ main ]
+    branches:
+      - main
+      - feature/camera-screen-capture-foundation
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -28,11 +32,13 @@ jobs:
           curl --fail --location --retry 3 --output /tmp/gradle-8.9-bin.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
           unzip -q /tmp/gradle-8.9-bin.zip -d /tmp
           echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: LocalDroid-Pro-camera-screen-debug
+          name: LocalDroid-Pro-secure-channel-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
