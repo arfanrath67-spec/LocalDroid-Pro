@@ -50,30 +50,79 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun rounded(color: Int, radius: Int, stroke: Int? = null) =
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(radius).toFloat()
+                if (stroke != null) setStroke(dp(1), stroke)
+            }
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun actionButton(value: String, action: () -> Unit, primary: Boolean = false) =
+            Button(this).apply {
+                text = value
+                isAllCaps = false
+                textSize = 14f
+                minHeight = dp(48)
+                setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFF23314D.toInt())
+                background = rounded(if (primary) 0xFF315CDB.toInt() else 0xFFEAF0FF.toInt(), 14)
+                stateListAnimator = null
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                setOnClickListener { action() }
+            }
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = rounded(0xFFFFFFFF.toInt(), 20, 0xFFE7EAF1.toInt())
+            elevation = dp(2).toFloat()
+        }
+        fun addGap(parent: LinearLayout, height: Int = 12) {
+            parent.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(height)))
+        }
+        fun addAction(parent: LinearLayout, text: String, primary: Boolean = false, action: () -> Unit) {
+            val view = actionButton(text, action, primary)
+            parent.addView(view, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 24, 28, 28)
-            setBackgroundColor(0xFFF5F7FA.toInt())
+            setPadding(dp(20), dp(22), dp(20), dp(28))
+            setBackgroundColor(0xFFF4F6FB.toInt())
         }
-        fun heading(text: String, size: Float = 20f) = TextView(this).apply {
-            this.text = text
-            textSize = size
-            setTextColor(0xFF172033.toInt())
-            setPadding(0, 14, 0, 8)
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(24), dp(22), dp(22))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF183B8F.toInt(), 0xFF4778F5.toInt())
+            ).apply { cornerRadius = dp(24).toFloat() }
         }
-        fun button(text: String, action: () -> Unit) = Button(this).apply {
-            this.text = text
-            isAllCaps = false
-            setOnClickListener { action() }
+        hero.addView(label("LocalDroid Pro", 27f, 0xFFFFFFFF.toInt(), true))
+        val tagline = label("Berbagi file. Terhubung dengan aman.", 14f, 0xFFDCE6FF.toInt())
+        tagline.setPadding(0, dp(7), 0, 0)
+        hero.addView(tagline)
+        root.addView(hero, LinearLayout.LayoutParams(-1, -2))
+        addGap(root, 18)
+
+        fun sectionTitle(title: String, subtitle: String): LinearLayout {
+            val c = card()
+            c.addView(label(title, 18f, 0xFF1D2940.toInt(), true))
+            val sub = label(subtitle, 13f, 0xFF69758B.toInt())
+            sub.setPadding(0, dp(5), 0, dp(7))
+            c.addView(sub)
+            return c
         }
-        root.addView(heading("LocalDroid Pro", 28f))
-        root.addView(TextView(this).apply {
-            text = "Transfer file antar-HP melalui Wi-Fi atau hotspot yang sama."
-            textSize = 15f
-            setTextColor(0xFF526078.toInt())
-        })
-        root.addView(heading("Keamanan kanal (uji native lokal)"))
-        root.addView(button("Uji library OPAQUE di APK") {
+
+        val security = sectionTitle("Perlindungan koneksi", "Pemeriksaan library keamanan di perangkat ini")
+        addAction(security, "Uji library OPAQUE", true) {
             log("Menjalankan self-test OPAQUE native…")
             io.execute {
                 OpaqueBridge.runSelfTest().fold(
@@ -81,55 +130,65 @@ class MainActivity : Activity() {
                         if (passed) log("OPAQUE JNI: self-test berhasil. Ini hanya tes lokal, bukan pairing atau kanal jaringan.")
                         else log("OPAQUE JNI: self-test gagal.")
                     },
-                    onFailure = { error ->
-                        log("OPAQUE JNI tidak tersedia: ${error.message ?: error.javaClass.simpleName}")
-                    }
+                    onFailure = { error -> log("OPAQUE JNI tidak tersedia: ${error.message ?: error.javaClass.simpleName}") }
                 )
             }
-        })
-        root.addView(TextView(this).apply {
-            text = "Tes ini hanya memeriksa library native di APK. Belum melakukan pairing atau mengirim data ke HP lain."
-            textSize = 13f
-            setTextColor(0xFF526078.toInt())
-        })
-        root.addView(heading("Kamera & layar (uji lokal)"))
-        root.addView(button("Uji pratinjau kamera") { startActivity(Intent(this, CameraPreviewActivity::class.java)) })
-        root.addView(button("Uji berbagi layar") { startActivity(Intent(this, ScreenCaptureActivity::class.java)) })
-        root.addView(TextView(this).apply {
-            text = "Uji ini belum mengirim video ke HP lain. Izin Android dan persetujuan pemilik perangkat selalu diperlukan."
-            textSize = 13f
-            setTextColor(0xFF526078.toInt())
-        })
-        root.addView(heading("1. Terima file"))
-        status = heading("Status: penerima belum aktif", 15f)
-        root.addView(status)
-        pinView = heading("Kode pairing: —", 22f)
-        root.addView(pinView)
-        addressView = TextView(this).apply {
-            text = "Alamat lokal: —"
-            textSize = 14f
-            setTextColor(0xFF34445E.toInt())
         }
-        root.addView(addressView)
-        root.addView(button("Mulai menerima file") { startReceiver() })
-        root.addView(button("Hentikan penerima") { stopReceiver() })
-        root.addView(heading("2. Kirim file"))
+        val securityNote = label("Tes lokal saja; belum melakukan pairing atau mengirim data ke HP lain.", 12f, 0xFF7B879A.toInt())
+        securityNote.setPadding(0, dp(8), 0, 0)
+        security.addView(securityNote)
+        root.addView(security)
+        addGap(root)
+
+        val media = sectionTitle("Kamera & layar", "Uji fitur langsung di perangkat ini")
+        addAction(media, "Buka pratinjau kamera") { startActivity(Intent(this, CameraPreviewActivity::class.java)) }
+        addAction(media, "Uji berbagi layar") { startActivity(Intent(this, ScreenCaptureActivity::class.java)) }
+        val mediaNote = label("Belum mengirim video ke HP lain. Izin Android dan persetujuan pemilik perangkat tetap diperlukan.", 12f, 0xFF7B879A.toInt())
+        mediaNote.setPadding(0, dp(8), 0, 0)
+        media.addView(mediaNote)
+        root.addView(media)
+        addGap(root)
+
+        val receiver = sectionTitle("Terima file", "Aktifkan penerima pada HP tujuan")
+        status = label("●  Penerima belum aktif", 14f, 0xFFB45309.toInt(), true)
+        status.setPadding(0, dp(6), 0, dp(8))
+        receiver.addView(status)
+        pinView = label("Kode pairing: —", 22f, 0xFF23314D.toInt(), true)
+        pinView.setPadding(0, 0, 0, dp(6))
+        receiver.addView(pinView)
+        addressView = label("Alamat lokal: —", 13f, 0xFF69758B.toInt())
+        receiver.addView(addressView)
+        addAction(receiver, "Mulai menerima file", true) { startReceiver() }
+        addAction(receiver, "Hentikan penerima") { stopReceiver() }
+        root.addView(receiver)
+        addGap(root)
+
+        val sender = sectionTitle("Kirim file", "Pilih tujuan dan file yang ingin dibagikan")
         ipInput = EditText(this).apply {
             hint = "IP penerima, contoh 192.168.1.10"
             isSingleLine = true
-            setText("")
+            textSize = 14f
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(0xFFF7F8FC.toInt(), 12, 0xFFDDE3EF.toInt())
         }
-        root.addView(ipInput, ViewGroup.LayoutParams(-1, -2))
-        root.addView(button("Pilih file dari HP ini") { chooseFile() })
-        root.addView(button("Kirim file ke HP penerima") { sendSelectedFile() })
-        root.addView(heading("Aktivitas"))
-        logView = TextView(this).apply {
-            text = "Pastikan kedua HP terhubung ke Wi-Fi/hotspot yang sama.\n"
-            textSize = 13f
-            setTextColor(0xFF34445E.toInt())
+        sender.addView(ipInput, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        addAction(sender, "Pilih file dari HP ini") { chooseFile() }
+        addAction(sender, "Kirim file ke penerima", true) { sendSelectedFile() }
+        root.addView(sender)
+        addGap(root)
+
+        val activity = sectionTitle("Aktivitas", "Riwayat proses dan status transfer")
+        logView = label("Pastikan kedua HP terhubung ke Wi-Fi/hotspot yang sama.\n", 12f, 0xFF56647B.toInt())
+        logView.setPadding(0, dp(8), 0, 0)
+        activity.addView(logView)
+        root.addView(activity)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(12))
+            addView(root)
         }
-        root.addView(logView)
-        val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
     }
 
