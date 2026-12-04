@@ -3,7 +3,7 @@
 Early Android local-network assistance MVP.
 
 ## Current milestone
-This first milestone is a local Wi-Fi file-transfer prototype. It does **not** yet provide live screen sharing, remote touch control, or unattended/background operation. Those require explicit owner consent and additional implementation/testing.
+This milestone is a local Wi-Fi file-transfer prototype. It does **not** yet provide remote camera streaming, live screen sharing, remote touch control, or unattended/background operation. Remote media is blocked until an authenticated encrypted channel and explicit per-session owner consent are implemented. See [the remote media security plan](docs/REMOTE_MEDIA_SECURITY_PLAN.md).
 
 ## Build APK from a phone
 1. Open the **Actions** tab in this repository.
