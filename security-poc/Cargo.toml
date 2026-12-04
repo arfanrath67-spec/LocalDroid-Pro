@@ -1,0 +1,15 @@
+[package]
+name = "localdroid-opaque-jni"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+opaque-ke = { version = "=4.0.1", features = ["argon2", "ristretto255"] }
+rand = "0.8"
+sha2 = "0.10"
+jni = "=0.21.1"

@@ -17,6 +17,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    sourceSets.getByName("main").jniLibs.srcDir("src/main/jniLibs")
 }
 dependencies {
     val cameraXVersion = "1.4.2"
